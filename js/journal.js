@@ -27,8 +27,8 @@ function renderNotesTab(){
               ? `<div class="list-item-row editing"><textarea id="journal-item-edit" rows="1" class="item-edit" oninput="autoGrow(this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();} if(event.key==='Escape'){cancelJournalItemEdit();}" onblur="saveJournalItemEdit(this)">${escapeHtml(item)}</textarea></div>`
               : `<div class="list-item-row"><span style="flex:1;font-size:14px;line-height:1.4;cursor:text;" onclick="startJournalItemEdit('${entry.id}',${idx},event)" title="Antippen zum Bearbeiten">${renderLinkedText(item)}</span><button class="x-btn" onclick="removeJournalListItem('${entry.id}',${idx})" title="Punkt löschen">✕</button></div>`).join('')}
             <div class="row">
-              <input type="text" placeholder="Neuer Eintrag…" onkeydown="if(event.key==='Enter'){addJournalListItem('${entry.id}',this);}" style="flex:1;" id="journal-list-input-${entry.id}">
-              <button class="btn btn-gold" style="padding:8px 12px;" onclick="addJournalListItem('${entry.id}', document.getElementById('journal-list-input-${entry.id}'))">+</button>
+              <textarea rows="1" class="item-new" placeholder="Neuer Eintrag…" oninput="autoGrow(this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); addJournalListItem('${entry.id}',this,true);}" onblur="addJournalListItem('${entry.id}',this)" id="journal-list-input-${entry.id}"></textarea>
+              <button class="btn btn-gold" style="padding:8px 12px;align-self:flex-end;" onclick="addJournalListItem('${entry.id}', document.getElementById('journal-list-input-${entry.id}'), true)">+</button>
             </div>
           </div>
         </div>`;
@@ -98,12 +98,15 @@ function onJournalValueInput(id, el){
 }
 function startEditJournalContent(id){ ui.journalEditingId=id; render(); }
 function finishEditJournalContent(){ ui.journalEditingId=null; saveState(); render(); }
-function addJournalListItem(id, inputEl){
-  const text = inputEl.value.trim();
+// Enter or "+" adds the point and stays in the field for the next one;
+// tapping elsewhere adds it too (nothing typed gets lost).
+function addJournalListItem(id, inputEl, keepFocus){
+  const text = (inputEl && inputEl.value || '').trim();
   if(!text) return;
+  inputEl.value = '';
   updateActive(camp=>({...camp, journal: camp.journal.map(j=>j.id===id?{...j, value:[...(j.value||[]),text]}:j)}));
-  inputEl.value='';
   saveState(); render();
+  if(keepFocus){ const el = document.getElementById('journal-list-input-'+id); if(el) el.focus(); }
 }
 // A point is edited in place: tap it, Enter or tapping elsewhere saves.
 function startJournalItemEdit(id, idx, evt){
