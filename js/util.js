@@ -473,7 +473,18 @@ function fallbackCopy(text){
 }
 let toastTimer = null;
 // A textarea as tall as its text (Firefox has no field-sizing yet).
-function autoGrow(el){ el.style.height = 'auto'; el.style.height = el.scrollHeight+'px'; }
+// Measured on an invisible copy, so the page itself never changes height
+// while typing (phones jump to the top when it does).
+function autoGrow(el){
+  const c = el.cloneNode(false);
+  c.removeAttribute('id');
+  c.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:-9999px;top:0;height:auto;width:${el.clientWidth}px;`;
+  c.value = el.value;
+  el.parentNode.appendChild(c);
+  const h = c.scrollHeight;
+  c.remove();
+  if(el.style.height!==h+'px') el.style.height = h+'px';
+}
 // Small square tick box, drawn in CSS (instead of the ☑ / ☐ characters).
 function checkBox(on){ return `<span class="cb ${on?'on':''}" aria-hidden="true"></span>`; }
 function showToast(msg){
