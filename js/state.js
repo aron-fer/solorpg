@@ -18,12 +18,15 @@ function ensureCampaign(data){
   const hadJournal = data && Object.prototype.hasOwnProperty.call(data, 'journal');
   if(!hadJournal){
     if(typeof d.notes === 'string' && d.notes.trim()){
-      d.journal = [{id:uid(), title:'Notizen', type:'text', value:d.notes, collapsed:false}];
+      d.journal = [{id:uid(), title:'Notizen', value:d.notes, collapsed:false}];
     } else {
       d.journal = [];
     }
   }
   delete d.notes;
+  // Journal entries are text (with Markdown); former point lists become "- " lines.
+  d.journal = (d.journal||[]).map(j=>({id: j.id||uid(), title: j.title||'', collapsed: !!j.collapsed,
+    value: Array.isArray(j.value) ? j.value.filter(v=>String(v).trim()).map(v=>'- '+v).join('\n') : String(j.value||'')}));
   const hadKarteien = data && Object.prototype.hasOwnProperty.call(data, 'karteien');
   if(!hadKarteien){
     const legacyThreads = (d.threads||[]).map(t => t.title !== undefined ? t : {id:t.id, title:t.text||'', notes:'', resolved:!!t.resolved});
@@ -187,7 +190,7 @@ function migrateLegacy(parsed){
   const campId = uid();
   const oldChar = parsed.character && parsed.character.sections ? parsed.character : null;
   const characters = (oldChar && oldChar.sections.length) ? [{id:uid(), name:'Charakter 1', sections:oldChar.sections}] : [];
-  const journal = (parsed.notes && parsed.notes.trim()) ? [{id:uid(), title:'Notizen', type:'text', value:parsed.notes, collapsed:false}] : [];
+  const journal = (parsed.notes && parsed.notes.trim()) ? [{id:uid(), title:'Notizen', value:parsed.notes, collapsed:false}] : [];
   const data = {
     tables: parsed.tables || [], combos: parsed.combos || [], log: parsed.log || [],
     characters, activeCharacterId: characters[0] ? characters[0].id : null,
