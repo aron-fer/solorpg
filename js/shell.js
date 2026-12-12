@@ -169,6 +169,11 @@ function render(){
   // open sheets (e.g. Optionen), so toggling something doesn't jump to the top.
   const pageY = window.scrollY;
   const sheetY = [...main.querySelectorAll('.modal-sheet, .modal-scroll')].map(el=>el.scrollTop);
+  // A field being typed in (e.g. while the GitHub autosave re-renders) is
+  // put back with focus and cursor, so typing just goes on.
+  const ae = document.activeElement;
+  const typing = ae && ae.id && main.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)
+    ? {id: ae.id, start: ae.selectionStart, end: ae.selectionEnd} : null;
   if(!patchAroundMapPanel(main, html)){
     main.innerHTML = html;
     mountMapSvg(); // keeps the (possibly huge) map SVG between renders
@@ -176,6 +181,14 @@ function render(){
   }
   main.querySelectorAll('.modal-sheet, .modal-scroll').forEach((el,i)=>{ if(sheetY[i]) el.scrollTop = sheetY[i]; });
   main.querySelectorAll('[data-keep-scroll]').forEach(el=>{ const y = keptScroll[el.dataset.keepScroll]; if(y) el.scrollTop = y; });
+  main.querySelectorAll('textarea.journal-edit').forEach(autoGrow);   // grown fields keep their height
+  if(typing){
+    const el = document.getElementById(typing.id);
+    if(el && el!==document.activeElement){
+      el.focus({preventScroll:true});
+      try{ if(typing.start!=null) el.setSelectionRange(typing.start, typing.end); }catch(e){}
+    }
+  }
   sizeMapLayout();
   if(window.scrollY!==pageY) window.scrollTo(0, pageY);
 }
