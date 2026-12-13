@@ -339,3 +339,15 @@ input.bad { border-color:var(--wax) !important; }
 .md-quote { margin:0; padding:4px 12px; border-left:3px solid var(--gold-dim); color:var(--text-muted); font-style:italic; }
 .md-hr { border:none; border-top:1px solid var(--border); margin:4px 0; width:100%; }
 .journal-edit { min-height:6em; resize:none; overflow:hidden; line-height:1.5; font-size:15px; }
+/* Karteien with tick boxes: a list instead of cards. */
+.thread-list { display:flex; flex-direction:column; }
+.thread-row { padding:8px 2px; border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:4px; }
+.thread-row:last-child { border-bottom:none; }
+.thread-head { display:flex; align-items:center; gap:10px; min-width:0; }
+.thread-title { flex:1; min-width:0; text-align:left; font-size:15px; font-weight:600; color:var(--text); line-height:1.35; }
+.thread-title.done { color:var(--text-faint); text-decoration:line-through; font-weight:normal; }
+.thread-fold { color:var(--text-faint); font-size:13px; padding:2px 6px; flex-shrink:0; }
+.thread-body { padding-left:30px; }
+.thread-kids { padding-left:30px; display:flex; flex-direction:column; gap:6px; margin-top:2px; }
+.thread-kids .thread-title { font-weight:normal; font-size:14px; }
+.thread-done { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); }

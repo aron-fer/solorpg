@@ -177,9 +177,32 @@ function renderKarteiList(kartei){
     }).filter(Boolean);
     if(!shown.length) return `<p class="small-muted" style="text-align:center;">Keine Einträge zu „${escapeHtml(q)}“.</p>`;
   }
-  return (q ? `<p class="small-muted" style="margin:0 0 6px;">${count} Treffer</p>` : '')
-    + `<div class="grid-cards">` + shown.map(({e, children})=>
+  const head = q ? `<p class="small-muted" style="margin:0 0 6px;">${count} Treffer</p>` : '';
+  if(kartei.hasCheckbox) return head + renderThreadList(kartei, shown, !!q);
+  // Cards in columns: each slides up under the one above, no gaps beside tall cards.
+  return head + `<div class="masonry-cards">` + shown.map(({e, children})=>
       `<div class="npc-card" id="kartei-entry-${e.id}" style="display:flex;flex-direction:column;gap:6px;">${renderKarteiTopLevelCard(kartei,e,children,!!q)}</div>`).join('') + `</div>`;
+}
+// Karteien with tick boxes (threads, to-dos) read top to bottom: one list,
+// sub-entries as title-only rows, finished entries folded away at the end.
+function renderThreadList(kartei, shown, searching){
+  const box = e => `<button class="thread-check ${e.resolved?'done':''}" onclick="toggleKarteiEntryResolved('${kartei.id}','${e.id}')" aria-label="${e.resolved?'Erledigt':'Offen'}">${e.resolved?'✓':''}</button>`;
+  const title = e => `<button class="thread-title ${e.resolved?'done':''}" onclick="startEditKarteiEntry('${kartei.id}','${e.id}')">${escapeHtml(e.title)}</button>`;
+  const row = ({e, children}) => {
+    const collapsed = e.collapsed && !searching;
+    const fold = (children.length || e.notes) ? `<button class="thread-fold" onclick="toggleKarteiEntryCollapse('${kartei.id}','${e.id}')" title="${collapsed?'Aufklappen':'Zuklappen'}">${collapsed ? '▸' + (children.length ? ' '+children.length : '') : '▾'}</button>` : '';
+    return `<div class="thread-row" id="kartei-entry-${e.id}">
+      <div class="thread-head">${box(e)}${title(e)}${fold}</div>
+      ${collapsed ? '' : `${e.notes ? `<div class="thread-body">${karteiNotesPreview(e.notes)}</div>` : ''}
+      ${children.length ? `<div class="thread-kids">${children.map(c=>`<div class="thread-head" id="kartei-entry-${c.id}">${box(c)}${title(c)}</div>`).join('')}</div>` : ''}`}
+    </div>`;
+  };
+  if(searching) return `<div class="thread-list">${shown.map(row).join('')}</div>`;
+  const open = shown.filter(x=>!x.e.resolved), done = shown.filter(x=>x.e.resolved);
+  const key = 'kartei-done-'+kartei.id;
+  return `<div class="thread-list">${open.map(row).join('') || '<p class="small-muted" style="margin:6px 0;">Alles erledigt.</p>'}</div>`
+    + (done.length ? `<div class="thread-done">${foldHeader(key, true, 'Erledigt', String(done.length))}
+        ${isFolded(key, true) ? '' : `<div class="thread-list">${done.map(row).join('')}</div>`}</div>` : '');
 }
 function renderKarteiTab(karteiId){
   const active = getActive();
