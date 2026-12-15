@@ -136,9 +136,20 @@ function focusJournalEditor(id){
   el.setSelectionRange(pos, pos);
 }
 // Tapping elsewhere ends editing; the text is saved while typing.
+// With a mouse the field loses focus on mousedown: closing it right away would
+// re-render the page under the pressed button (a die, a table) and swallow the
+// click. So the editor closes only once the button is released and its click is done.
+let journalPointerDown = false;
+document.addEventListener('pointerdown', ()=>{ journalPointerDown = true; }, true);
+document.addEventListener('pointerup', ()=>{ journalPointerDown = false; }, true);
+document.addEventListener('pointercancel', ()=>{ journalPointerDown = false; }, true);
 function onJournalEditBlur(evt){
   if(ui.linkPicker) return;   // choosing a link keeps the entry open
-  setTimeout(()=>{ if(ui.journalEditingId && !document.activeElement?.closest?.('.journal-edit')) finishEditJournalContent(); }, 0);
+  const end = ()=>{ if(ui.journalEditingId && !document.activeElement?.closest?.('.journal-edit')) finishEditJournalContent(); };
+  if(!journalPointerDown){ setTimeout(end, 0); return; }
+  const after = ()=>{ document.removeEventListener('pointerup', after, true); document.removeEventListener('pointercancel', after, true); setTimeout(end, 0); };
+  document.addEventListener('pointerup', after, true);
+  document.addEventListener('pointercancel', after, true);
 }
 function finishEditJournalContent(){ ui.journalEditingId = null; ui.journalCaretLine = null; saveState(); render(); }
 function toggleJournalCheck(id, line){
