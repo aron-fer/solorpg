@@ -143,6 +143,8 @@ function handleImportFile(input){
 }
 
 // ---- Rendering ----
+let phoneLastTab = null;
+const phoneTabScroll = {};
 function render(){
   if(isDesk()) deskSync();   // the sidebar marks what the panes show
   document.getElementById('sidebar').innerHTML = renderNav(true);
@@ -168,6 +170,12 @@ function render(){
   // Replacing the HTML resets scroll positions: keep the page's and those of
   // open sheets (e.g. Optionen), so toggling something doesn't jump to the top.
   const pageY = window.scrollY;
+  // Phone: each tab remembers how far down it was; coming back goes there again.
+  let targetY = pageY;
+  if(!desk){
+    if(phoneLastTab && phoneLastTab!==ui.activeTab){ phoneTabScroll[phoneLastTab] = pageY; targetY = phoneTabScroll[ui.activeTab] || 0; }
+    phoneLastTab = ui.activeTab;
+  } else phoneLastTab = null;
   const sheetY = [...main.querySelectorAll('.modal-sheet, .modal-scroll')].map(el=>el.scrollTop);
   // A field being typed in (e.g. while the GitHub autosave re-renders) is
   // put back with focus and cursor, so typing just goes on.
@@ -190,7 +198,7 @@ function render(){
     }
   }
   sizeMapLayout();
-  if(window.scrollY!==pageY) window.scrollTo(0, pageY);
+  if(window.scrollY!==targetY) window.scrollTo(0, targetY);
 }
 // If the map panel is on screen and stays there, replace only the page parts
 // around it. Taking a map with thousands of hexes out of the page and back
