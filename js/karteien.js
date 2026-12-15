@@ -88,12 +88,11 @@ function karteiNotesPreview(notes){
   // Only the first paragraph (up to the first empty line), at most two
   // lines: a short info written at the top, never text cut mid-sentence.
   const snip = t => { const first = t.trim().split(/\n\s*\n/)[0].trim(); return first ? `<div class="kartei-preview">${renderLinkedText(first)}</div>` : ''; };
-  const m = notes.match(SB_START);
-  if(!m || !/\bHD\s/.test(notes)) return snip(notes);
-  const at = m.index + m[1].length;
+  const at = findStatblockStart(notes);
+  if(at<0) return snip(notes);
   const desc = notes.slice(0, at).trim();
   const p = parseEnemyStatblock(notes.slice(at));
-  const core = ['HD','AC','#E'].map(k=>{ const v = sbStatOf(p.stats, k); return v ? `<span class="sb-lbl">${k}</span> ${escapeHtml(v)}` : ''; }).filter(Boolean).join(' · ');
+  const core = [p.stats.some(s=>s.k==='HD') ? 'HD' : 'HP','AC','#E'].map(k=>{ const v = sbStatOf(p.stats, k); return v ? `<span class="sb-lbl">${k}</span> ${escapeHtml(v)}` : ''; }).filter(Boolean).join(' · ');
   return (desc ? snip(desc) : '') + (core ? `<div style="font-size:13px;color:var(--text);">${core}</div>` : '');
 }
 function renderKarteiEntryCard(kartei, e){

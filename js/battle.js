@@ -104,52 +104,38 @@ function openCharacterStatblock(charId){
 }
 
 // ---- Enemy statblock parsing ----
-const SB_KEYS = ['#E','AL','SZ','MV','DX','AC','HD','FA','CA','#A','D','SV','ML','XP','TC'];
-// "Ape-Man: #E 1d6 (6d6) | AL N | … | XP 24* | TC L | Special: Climb: …"
-function parseEnemyStatblock(raw){
-  let text = String(raw||'').replace(/\r/g,'')
-    .replace(/(\w)-\n\s*(\w)/g,'$1$2');      // hyphenated line breaks from the PDF
-  let name = '', specials = '';
-  // Specials keep their line breaks (one ability per line, "• Climb: …");
-  // wrapped lines that don't start a new ability are joined.
-  const sp = text.match(/\|?\s*Special:\s*([\s\S]*)$/i);
-  if(sp){
-    specials = sp[1].split('\n').map(l=>l.trim()).filter(Boolean)
-      .reduce((out,l)=>{ if(out.length && !/^(•|[-*]\s|[A-Z][\w'’ -]{1,30}:)/.test(l)) out[out.length-1] += ' '+l; else out.push(l); return out; }, [])
-      .join('\n');
-    text = text.slice(0, sp.index);
-  }
-  text = text.replace(/\s+/g,' ').trim();
-  const nm = text.match(/^([^|:]{1,60}?):\s*(?=#E|AL |SZ |MV |AC |HD )/);
-  if(nm){ name = nm[1].trim(); text = text.slice(nm[0].length); }
-  // Line breaks in the book can swallow the "|" ("MV 30 DX 10"): put it back
-  // before every key except the one-letter D. A comma before a key also
-  // separates ("AC 5, HD 3"); commas inside values ("XP 2,700", "TC C, Q") stay.
-  text = text.replace(/[\s,]+(?=(?:#E|AL|SZ|MV|DX|AC|HD|FA|CA|#A|SV|ML|XP|TC)(?:\s|$))/g, ' | ')
-    .replace(/[\s,]+(?=D\s+[\d(])/g, ' | ');   // D only before dice or "(per weapon …)"
-  const keyRe = new RegExp(`^(${SB_KEYS.map(k=>k.replace('#','\\#')).join('|')})(?:\\s+(.*))?$`);
-  const stats = [];
-  text.split('|').map(p=>p.replace(/^[\s,]+|[\s,]+$/g,'')).filter(Boolean).forEach(p=>{
-    const m = p.match(keyRe);
-    if(m) stats.push({k:m[1], v:(m[2]||'').trim()});   // a bare key ("ML") stays its own, empty stat
-    else if(stats.length) stats[stats.length-1].v += ' ' + p;   // stray piece of the previous value
-  });
-  return {name, stats, specials};
-}
 function sbStat(sb, k){ const s = sb.stats.find(x=>x.k===k); return s ? s.v : ''; }
-// HD "4+4" → 4d8+4, "½" / "1/2" → 1d4, at least 1 hp.
-function rollEnemyHp(hd){
-  const t = String(hd||'').trim();
+// Hit points of one creature: a "HP" stat wins ("4d8 (18)" is rolled, "20" is
+// taken as is), else hit dice: "4+4" → 4×HD die +4, "½" / "1/2" → 1d4, at least 1 hp.
+// The HD die is set per campaign (d8 in most books, d6 in Swyvers).
+function enemyHdDie(){ return getActive().enemyHdDie || 8; }
+function setEnemyHdDie(el){ const v = parseInt(el.value,10)||8; updateActive(camp=>({...camp, enemyHdDie:v})); saveState(); render(); }
+function rollEnemyHp(stats){
+  const hpStat = sbStatOf(stats,'HP');
+  const f = hpStat.match(/(\d*)\s*[dw](\d+)\s*(?:([+-])\s*(\d+))?/i);
+  if(f){
+    let hp = 0;
+    for(let i=0;i<(parseInt(f[1],10)||1);i++) hp += rollDie(parseInt(f[2],10));
+    if(f[3]) hp += (f[3]==='-'?-1:1) * parseInt(f[4],10);
+    return Math.max(1, hp);
+  }
+  const n = hpStat.match(/^\s*(\d+)/);
+  if(n) return Math.max(1, parseInt(n[1],10));
+  const t = sbStatOf(stats,'HD').trim();
+  const fixed = t.match(/^[¼½⅛].*?\((\d+)\s*hp/i);   // "¼ (1 hp each)"
+  if(fixed) return Math.max(1, parseInt(fixed[1],10));
   if(/^(½|1\/2)/.test(t)) return Math.max(1, rollDie(4));
-  const m = t.match(/^(\d+)\s*(?:([+-])\s*(\d+))?/);
+  if(/^(¼|1\/4|⅛|1\/8)/.test(t)) return Math.max(1, rollDie(2));
+  const m = t.match(/^(\d+)\s*(?:HD)?\s*(?:([+-])\s*(\d+))?/i);
   if(!m) return 0;
   let hp = 0;
-  for(let i=0;i<parseInt(m[1],10);i++) hp += rollDie(8);
+  for(let i=0;i<parseInt(m[1],10);i++) hp += rollDie(enemyHdDie());
   if(m[2]) hp += (m[2]==='-'?-1:1) * parseInt(m[3],10);
   return Math.max(1, hp);
 }
-function makeMembers(hd, count){
-  return Array.from({length:count}, ()=>{ const hp = rollEnemyHp(hd), n = hdCount(hd); return {id:uid(), hp, max:hp, hd:n, hdMax:n}; });
+function makeMembers(stats, count){
+  const n = hdCount(sbStatOf(stats,'HD'));
+  return Array.from({length:count}, ()=>{ const hp = rollEnemyHp(stats); return {id:uid(), hp, max:hp, hd:n, hdMax:n}; });
 }
 // Enemies are tracked by HP or, per campaign setting, by hit dice.
 function enemyHdMode(){ return getActive().enemyTrack==='hd'; }
@@ -163,10 +149,10 @@ function onBattlePasteText(el){ ui.battlePasteText = el.value; }
 function onBattlePasteCount(el){ ui.battlePasteCount = el.value; }
 function addEnemyFromPaste(){
   const p = parseEnemyStatblock(ui.battlePasteText);
-  if(!p.name && !p.stats.length){ alert('Kein Statblock erkannt — erwartet wird z.B. „Ape-Man: #E 1d6 | AL N | MV 30 | AC 8 | HD 1+2 | …"'); return; }
+  if(!p.name && !p.stats.length){ alert('Kein Statblock erkannt — erwartet werden Werte wie AC, HD oder HP, z.B. „Ape-Man: #E 1d6 | AL N | MV 30 | AC 8 | HD 1+2 | …"'); return; }
   // The number appearing is rolled by the player (#E stays visible on the block).
   const count = parseInt(ui.battlePasteCount,10) > 0 ? parseInt(ui.battlePasteCount,10) : 1;
-  const sb = {id:uid(), kind:'enemy', charId:null, name:p.name||'Gegner', notes:'', stats:p.stats, specials:p.specials, members:makeMembers(sbStatOf(p.stats,'HD'), count), statuses:[]};
+  const sb = {id:uid(), kind:'enemy', charId:null, name:p.name||'Gegner', notes:'', desc:p.desc||'', stats:p.stats, specials:p.specials, members:makeMembers(p.stats, count), statuses:[]};
   updateActive(camp=>({...camp, statblocks:[...camp.statblocks, sb]}));
   pushLog(enemyHdMode() ? `${sb.name}: ${count}×, HD ${sbStatOf(p.stats,'HD')||'?'}` : `${sb.name}: ${count}×, HP ${sb.members.map(m=>m.max).join(', ')}`, 'battle');
   ui.battlePasteOpen = false; ui.battlePasteText = ''; ui.battlePasteCount = '';
@@ -236,7 +222,7 @@ function onMemberHp(sbId, memberId, field, el){
   saveState();
 }
 function addEnemyMember(sbId){
-  updateStatblock(sbId, sb=>({...sb, members:[...sb.members, ...makeMembers(sbStat(sb,'HD')||'1', 1)]}));
+  updateStatblock(sbId, sb=>({...sb, members:[...sb.members, ...makeMembers(sb.stats, 1)]}));
   saveState(); render();
 }
 function removeEnemyMember(sbId, memberId){
@@ -248,7 +234,7 @@ function duplicateStatblock(id){
     const idx = camp.statblocks.findIndex(sb=>sb.id===id);
     if(idx===-1) return camp;
     const src = camp.statblocks[idx];
-    const copy = {...src, id:uid(), members: makeMembers(sbStatOf(src.stats,'HD')||'1', Math.max(1, src.members.length)), statuses:[]};
+    const copy = {...src, id:uid(), members: makeMembers(src.stats, Math.max(1, src.members.length)), statuses:[]};
     const statblocks = [...camp.statblocks];
     statblocks.splice(idx+1,0,copy);
     return {...camp, statblocks};
@@ -304,9 +290,9 @@ function clearStatblockStatus(sbId, statusId){
 }
 
 // ---- Rendering ----
-const SB_SHOW_ORDER = ['#E','AC','HD','FA','CA','MV','DX','#A','D','SV','ML','AL','SZ','XP','TC'];
+const SB_SHOW_ORDER = ['#E','AC','ARM','HD','HP','FA','CA','THAC0','MV','DX','INI','#A','D','SV','ML','AL','SZ','XP','TC'];
 // Not needed during the fight; still kept in the statblock (and shown when editing).
-const SB_BATTLE_HIDE = ['#E','DX','AL','SZ','XP','TC'];
+const SB_BATTLE_HIDE = ['#E','DX','AL','SZ','XP','TC','HP'];
 function renderSpecials(text){
   // "Climb: 11-in-12 … Shamanism: …" → ability names in bold.
   return escapeHtml(text).replace(/(^|[.)]\s+|•\s*)([A-Z][A-Za-z'’ -]{1,30}?):/gm, '$1<b>$2:</b>');
@@ -435,6 +421,7 @@ function renderBattleTab(){
         <button style="padding:4px 8px;${!hdMode?'background:var(--gold);color:var(--bg);':''}" onclick="setEnemyTrack('hp')">HP</button>
         <button style="padding:4px 8px;${hdMode?'background:var(--gold);color:var(--bg);':''}" onclick="setEnemyTrack('hd')">HD</button>
       </div>
+      ${!hdMode ? `<select class="hd-die-select" onchange="setEnemyHdDie(this)" title="Würfel je Trefferwürfel, wenn der Statblock keine HP angibt">${[4,6,8,10,12].map(d=>`<option value="${d}" ${enemyHdDie()===d?'selected':''}>HD W${d}</option>`).join('')}</select>` : ''}
       ${anyDefeated ? `<button class="btn btn-raised" style="padding:4px 8px;font-size:12px;" onclick="clearDefeatedEnemies()">Besiegte entfernen</button>` : ''}
       <button class="btn ${ui.bestiaryOpen?'btn-gold':'btn-raised'}" style="padding:4px 8px;font-size:12px;" onclick="toggleBestiaryPanel()">Bestiarium</button>
       <button class="btn ${ui.battlePasteOpen?'btn-gold':'btn-raised'}" style="padding:4px 8px;font-size:12px;" onclick="toggleBattlePaste()">Einfügen</button>
@@ -443,7 +430,7 @@ function renderBattleTab(){
   if(ui.bestiaryOpen) html += renderBestiaryPanel();
   if(ui.battlePasteOpen){
     html += `<div class="panel" style="gap:8px;">
-      <span class="small-muted">Statblock aus dem Buch hineinkopieren, z.B. „Ape-Man: #E 1d6 (6d6) | AL N | SZ M | MV 30 | DX 10 | AC 8 | HD 1+2 | #A 1/1 (weapon) | D (per weapon +1) | SV 16 | ML 9 | XP 24 | Special: Climb: …"</span>
+      <span class="small-muted">Statblock aus dem Buch hineinkopieren, mit Namen in der ersten Zeile. Gelesen werden die üblichen Formate (Hyperborea, OSE, Dolmenwood, Swyvers, Into the …): AC/Defense, HD/Level, HP, Attacks, Damage, Saves, Morale, Speed …</span>
       <textarea rows="5" oninput="onBattlePasteText(this)" placeholder="Statblock einfügen…">${escapeHtml(ui.battlePasteText)}</textarea>
       <div class="row" style="gap:8px;">
         <input type="number" min="1" value="${escapeHtml(ui.battlePasteCount)}" oninput="onBattlePasteCount(this)" placeholder="Anzahl (selbst nach #E würfeln)" style="flex:1;">
@@ -452,7 +439,7 @@ function renderBattleTab(){
     </div>`;
   }
   html += enemies.length ? `<div class="battle-enemies">${enemies.map(renderEnemyBlock).join('')}</div>`
-    : `<p class="small-muted" style="margin:0;">Noch keine Gegner. „Statblock einfügen" liest Statblocks im Hyperborea-Format; die HP werden nach HD ausgewürfelt.</p>`;
+    : `<p class="small-muted" style="margin:0;">Noch keine Gegner. „Einfügen" liest Statblocks aus dem Buch; die HP kommen aus dem Statblock oder werden nach HD ausgewürfelt.</p>`;
   // Dice below the fight: party and enemies come first.
   if(!dock) html += `<div class="grid-cards" style="margin-top:6px;">${renderDiceRollerPanel('battle')}</div>`;
   const bar = renderBattleDamageBar();

@@ -1,6 +1,6 @@
 // Network-first: when online you always get the latest files (no need to bump
 // a version after every edit); the cache is only the offline fallback.
-const CACHE_NAME = 'solorpg-v31';
+const CACHE_NAME = 'solorpg-v32';
 const ASSETS = [
   './',
   'index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   'js/oracle.js',
   'js/karteien.js',
   'js/links.js',
+  'js/sbparse.js',
   'js/battle.js',
   'js/bestiary.js',
   'js/character.js',

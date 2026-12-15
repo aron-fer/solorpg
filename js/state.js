@@ -63,6 +63,7 @@ function ensureCampaign(data){
   });
   d.battleRound = Math.max(1, parseInt(d.battleRound,10)||1);
   d.enemyTrack = d.enemyTrack==='hd' ? 'hd' : 'hp';
+  d.enemyHdDie = [4,6,8,10,12].includes(parseInt(d.enemyHdDie,10)) ? parseInt(d.enemyHdDie,10) : 8;
   d.karteien = d.karteien.map(k=>({
     id:k.id||uid(), name:k.name||'Kartei', hasCheckbox: !!k.hasCheckbox,
     entries: (k.entries||[]).map(e=>({id:e.id||uid(), title:e.title||'', notes:e.notes||'', resolved:!!e.resolved, parentId:e.parentId||null, collapsed:!!e.collapsed})),

@@ -5,7 +5,6 @@
 // rolled table result that names them ("2d6 ape-men" → button Ape-Man).
 
 const bestiaryCache = new WeakMap();
-const SB_START = /(^|\n)[^\n]*?:?\s*#E\s/;   // colon is missing in a few book entries
 
 // Plural forms so "2d6 ape-men" or "1d4 gargoyles" find their monster;
 // "Donkey/Mule/Pony" also answers to each part ("Hunting/Sled Dog" to "hunting dog"), "Worm of Ymir" to "worms of Ymir".
@@ -54,12 +53,12 @@ function bestiaryIndex(){
     const byId = new Map(k.entries.map(e=>[e.id, e]));
     k.entries.forEach(e=>{
       const notes = e.notes || '';
-      const m = notes.match(SB_START);
-      if(!m || !/\bHD\s/.test(notes)) return;
-      const at = m.index + m[1].length;
+      const at = findStatblockStart(notes);
+      if(at<0) return;
       const parent = e.parentId ? byId.get(e.parentId) : null;
-      const own = notes.slice(0, at).trim();
-      const desc = [parent && !SB_START.test(parent.notes||'') ? (parent.notes||'').trim() : '', own].filter(Boolean).join('\n\n');
+      // A name line right above the stats ("Agent of the Church") is no description.
+      const own = notes.slice(0, at).trim().split('\n').filter((l,i,a)=> !(i===a.length-1 && l.trim().replace(/:$/,'').toLowerCase()===(e.title||'').trim().toLowerCase())).join('\n').trim();
+      const desc = [parent && findStatblockStart(parent.notes||'')<0 ? (parent.notes||'').trim() : '', own].filter(Boolean).join('\n\n');
       items.push({key:`${k.id}:${e.id}`, group: parent ? `${k.id}:${parent.id}` : '', name:e.title || 'Monster', parentTitle: parent ? parent.title : '', statText: notes.slice(at), desc});
     });
   });
@@ -124,7 +123,7 @@ function renderBestiaryResults(){
   if(!hits.length) return `<p class="small-muted" style="margin:0;">Nichts gefunden.</p>`;
   return hits.map(it=>{
     const p = parseEnemyStatblock(it.statText);
-    const stat = ['HD','AC','#E'].map(k=>{ const v = sbStatOf(p.stats,k); return v ? `${k} ${escapeHtml(v)}` : ''; }).filter(Boolean).join(' · ');
+    const stat = [p.stats.some(s=>s.k==='HD') ? 'HD' : 'HP','AC','#E'].map(k=>{ const v = sbStatOf(p.stats,k); return v ? `${k} ${escapeHtml(v)}` : ''; }).filter(Boolean).join(' · ');
     return `<button class="table-row row between" style="text-align:left;color:var(--text);" onclick="pickBestiary(${jsStr(it.key)})">
       <span>${escapeHtml(it.name)}${it.parentTitle?` <span class="small-muted">(${escapeHtml(it.parentTitle)})</span>`:''}</span>
       <span class="small-muted" style="font-family:ui-monospace,monospace;font-size:11px;">${stat}</span></button>`;
@@ -135,7 +134,7 @@ function addEnemyFromBestiary(){
   if(!it) return;
   const p = parseEnemyStatblock(it.statText);
   const count = Math.max(1, parseInt(ui.bestiaryCount,10)||1);
-  const sb = {id:uid(), kind:'enemy', charId:null, name:it.name, notes:'', desc:it.desc, stats:p.stats, specials:p.specials, members:makeMembers(sbStatOf(p.stats,'HD'), count), statuses:[]};
+  const sb = {id:uid(), kind:'enemy', charId:null, name:it.name, notes:'', desc:it.desc, stats:p.stats, specials:p.specials, members:makeMembers(p.stats, count), statuses:[]};
   updateActive(camp=>({...camp, statblocks:[...camp.statblocks, sb]}));
   pushLog(enemyHdMode() ? `${sb.name}: ${count}×, HD ${sbStatOf(p.stats,'HD')||'?'}` : `${sb.name}: ${count}×, HP ${sb.members.map(m=>m.max).join(', ')}`, 'battle');
   ui.bestiaryPick = null; ui.bestiaryDice = ''; ui.bestiaryCount = '';
