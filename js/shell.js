@@ -187,9 +187,10 @@ function render(){
     mountMapSvg(); // keeps the (possibly huge) map SVG between renders
     restoreZoomViews();
   }
+  // Grow text fields first: restoring the scroll on a page that is still short would cut it off.
+  main.querySelectorAll('textarea.journal-edit').forEach(autoGrow);
   main.querySelectorAll('.modal-sheet, .modal-scroll').forEach((el,i)=>{ if(sheetY[i]) el.scrollTop = sheetY[i]; });
   main.querySelectorAll('[data-keep-scroll]').forEach(el=>{ const y = keptScroll[el.dataset.keepScroll]; if(y) el.scrollTop = y; });
-  main.querySelectorAll('textarea.journal-edit').forEach(autoGrow);   // grown fields keep their height
   if(typing){
     const el = document.getElementById(typing.id);
     if(el && el!==document.activeElement){
