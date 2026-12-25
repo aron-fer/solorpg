@@ -26,3 +26,8 @@ die Import-Dateien des Nutzers (`app/tabellen/`, `app/karteien/`, `app/charakter
 Ist `solo-procedures` nicht in der Sitzung eingebunden, den Nutzer darauf
 hinweisen, statt die Doku stillschweigend veralten zu lassen. Liegen dort
 Import-Dateien, die durch die Änderung nicht mehr passen, ebenfalls Bescheid geben.
+
+## Irgendwann-Liste
+
+Besprochene, aber noch nicht gebaute Ideen stehen in `TODO.md`. Neue Wünsche für
+„irgendwann“ dort eintragen; erst bauen, wenn der Nutzer es anstößt.
