@@ -215,7 +215,7 @@ function brushLabel(brush){
   if(brush.startsWith('set:')) return SETTLEMENT_BY_ID[brush.slice(4)].label;
   return TERRAIN_BY_ID[brush].label;
 }
-function armMoveMapNode(id){ ui.mapConnectFrom=null; ui.mapBrush=null; ui.mapMoveArmedId=id; render(); }
+function armMoveMapNode(id){ ui.mapConnectFrom=null; ui.mapPlayConnect=false; ui.mapBrush=null; ui.mapMoveArmedId=id; render(); }
 function cancelMoveMapNode(){ ui.mapMoveArmedId=null; render(); }
 function selectMapNode(id){
   if(ui.mapMoveArmedId) return;   // moving: only an empty spot counts
@@ -839,7 +839,7 @@ function renderMapSide(cur, state){
       <button class="btn btn-raised" onclick="startEditMapNode('${n.id}')">Bearbeiten</button>
       ${hexMode
         ? `<button class="btn btn-raised" onclick="addConnectedRoomAuto('${n.id}')">+ Nachbarfeld</button>`
-        : `<button class="btn btn-raised" onclick="addConnectedRoomAuto('${n.id}')">+ Anschlussraum</button>
+        : `<button class="btn btn-raised" onclick="armMoveMapNode('${n.id}')">Verschieben</button>
            <button class="btn ${ui.mapPlayConnect?'btn-gold':'btn-raised'}" onclick="togglePlayConnect()">Verbinden</button>`}`;
     return head(escapeHtml(n.name || (hexMode ? 'Hex '+n.num : 'Raum '+n.num)), 'closeMapSide()')
       + `<div class="map-side-body">${body}</div><div class="map-side-acts">${acts}</div>`;
