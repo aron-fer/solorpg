@@ -218,13 +218,13 @@ function brushLabel(brush){
 function armMoveMapNode(id){ ui.mapConnectFrom=null; ui.mapBrush=null; ui.mapMoveArmedId=id; render(); }
 function cancelMoveMapNode(){ ui.mapMoveArmedId=null; render(); }
 function selectMapNode(id){
+  if(ui.mapMoveArmedId) return;   // moving: only an empty spot counts
   if(ui.managing){
     if(ui.mapConnectFrom==='PENDING'){ ui.mapConnectFrom=id; render(); return; }
     if(ui.mapConnectFrom && ui.mapConnectFrom!=='PENDING'){
       if(ui.mapConnectFrom!==id) startNewMapEdge(ui.mapConnectFrom, id);
       ui.mapConnectFrom=null; render(); return;
     }
-    if(ui.mapMoveArmedId) return;
     if(ui.mapBrush==='__delete'){ deleteMapNode(id); return; }
     if(ui.mapBrush==='river' || ui.mapBrush==='road'){ extendMapLine(ui.mapBrush, id); return; }
     if(ui.mapBrush || (areasOn() && (ui.mapAreaBrush||'').trim())){ applyBrushesToNode(id); return; }
@@ -249,14 +249,8 @@ function onMapCanvasClick(evt){
   const vb = svg.viewBox.baseVal;
   const x = Math.round((evt.clientX-rect.left)/rect.width*vb.width + vb.x);
   const y = Math.round((evt.clientY-rect.top)/rect.height*vb.height + vb.y);
-  if(!ui.managing){
-    // Play mode: empty spot + selected room = new room connected to it.
-    const cur = getCurrentMap();
-    if(ui.mapPlayConnect){ ui.mapPlayConnect=false; render(); return; }
-    if(ui.selectedMapNodeId) addConnectedRoomAt(ui.selectedMapNodeId, x, y);
-    else if(cur && cur.nodes.length===0){ ui.selectedMapNodeId = addMapNodeAt(x, y); render(); }
-    return;
-  }
+  // "Verschieben" in the room form works while playing too: the next tap on
+  // the map is the new spot, not a new room.
   if(ui.mapMoveArmedId){
     const id = ui.mapMoveArmedId;
     const cur = getCurrentMap();
@@ -264,6 +258,14 @@ function onMapCanvasClick(evt){
     updateCurrentMap(m=>({...m, nodes: m.nodes.map(n=>n.id===id?{...n,x:snapped.x,y:snapped.y}:n)}));
     ui.mapMoveArmedId=null;
     saveState(); render();
+    return;
+  }
+  if(!ui.managing){
+    // Play mode: empty spot + selected room = new room connected to it.
+    const cur = getCurrentMap();
+    if(ui.mapPlayConnect){ ui.mapPlayConnect=false; render(); return; }
+    if(ui.selectedMapNodeId) addConnectedRoomAt(ui.selectedMapNodeId, x, y);
+    else if(cur && cur.nodes.length===0){ ui.selectedMapNodeId = addMapNodeAt(x, y); render(); }
     return;
   }
   if(ui.mapConnectFrom){
@@ -541,13 +543,13 @@ function mapEdgesMarkup(cur){
   resolveLabelOverlaps(labels, 6);
   const labelSvg = labels.map(l=>`<rect x="${l.cx-l.w/2}" y="${l.cy-l.h/2}" width="${l.w}" height="${l.h}" rx="4" fill="var(--bg)" stroke="var(--border)"></rect>
     <text x="${l.cx}" y="${l.cy+3.5}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${escapeHtml(l.text)}</text>`).join('');
-  const labelHits = labels.map(l=>`<rect x="${l.cx-l.w/2}" y="${l.cy-l.h/2}" width="${l.w}" height="${l.h}" fill="transparent" style="cursor:pointer;" onclick="event.stopPropagation(); startEditMapEdge('${l.edgeId}')"></rect>`).join('');
+  const labelHits = labels.map(l=>`<rect x="${l.cx-l.w/2}" y="${l.cy-l.h/2}" width="${l.w}" height="${l.h}" fill="transparent" style="cursor:pointer;" onclick="if(ui.mapMoveArmedId) return; event.stopPropagation(); startEditMapEdge('${l.edgeId}')"></rect>`).join('');
   const hits = edgeGeoms.map(({e,start,end,segLen,g})=>{
     if(segLen<12){
       const midx=(start.x+end.x)/2, midy=(start.y+end.y)/2;
-      return `<circle cx="${midx}" cy="${midy}" r="10" fill="transparent" style="cursor:pointer;" onclick="event.stopPropagation(); startEditMapEdge('${e.id}')"></circle>`;
+      return `<circle cx="${midx}" cy="${midy}" r="10" fill="transparent" style="cursor:pointer;" onclick="if(ui.mapMoveArmedId) return; event.stopPropagation(); startEditMapEdge('${e.id}')"></circle>`;
     }
-    return `<path d="M ${start.x} ${start.y} Q ${g.mx} ${g.my} ${end.x} ${end.y}" fill="none" stroke="transparent" stroke-width="16" style="cursor:pointer;" onclick="event.stopPropagation(); startEditMapEdge('${e.id}')"></path>`;
+    return `<path d="M ${start.x} ${start.y} Q ${g.mx} ${g.my} ${end.x} ${end.y}" fill="none" stroke="transparent" stroke-width="16" style="cursor:pointer;" onclick="if(ui.mapMoveArmedId) return; event.stopPropagation(); startEditMapEdge('${e.id}')"></path>`;
   }).join('') + labelHits;
   const lines = edgeGeoms.map(({g,e,start,end,segLen})=>{
     const dashed = e.type==='secret' ? 'stroke-dasharray="5,5"' : '';
@@ -757,6 +759,7 @@ function renderMapTablePicker(cur){
 // width of .map-layout (container query), not by the device.
 function mapSideState(){
   if(ui.editingMapNodeId) return 'form';
+  if(ui.mapMoveArmedId && !ui.managing) return 'move';
   if(ui.managing) return 'tools';
   if(ui.selectedMapNodeId) return 'node';
   if(ui.mapSheet==='tables') return 'tables';
@@ -802,6 +805,11 @@ function renderMapSide(cur, state){
 
   if(state==='form') return renderMapNodeForm(cur, head);
   if(state==='tools') return renderMapTools(cur, head);
+  if(state==='move'){
+    const mv = cur.nodes.find(x=>x.id===ui.mapMoveArmedId);
+    return head(`${hexMode ? 'Hex' : 'Raum'} verschieben`, 'cancelMoveMapNode()', 'plain')
+      + `<div class="map-side-body"><p class="small-muted" style="margin:0;color:var(--gold);">Tippe auf eine freie Stelle der Karte, um ${mv ? escapeHtml(mv.name||'') : (hexMode ? 'das Hex' : 'den Raum')} dorthin zu verschieben. <button class="link-chip" onclick="cancelMoveMapNode()">Abbrechen</button></p></div>`;
+  }
 
   if(state==='node'){
     const n = cur.nodes.find(x=>x.id===ui.selectedMapNodeId);

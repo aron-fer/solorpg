@@ -286,6 +286,7 @@ textarea { resize:none; font-family: Georgia, serif; }
   .map-side.full { max-height:92%; height:92%; }
   .map-side.idle { display:none; }
   .map-side.tools { max-height:45%; }
+  .map-side.move { max-height:30%; }
   .map-side.form { max-height:85%; }
   .map-grab { display:block; width:44px; height:5px; border-radius:3px; background:var(--text-faint); margin:7px auto 1px; flex-shrink:0; }
   .map-side-head { padding:4px 12px 8px; }
