@@ -48,10 +48,19 @@ function addMapNode(){
   addMapNodeAt(60+(idx%4)*80, 50+Math.floor(idx/4)*80);
 }
 function areasOn(){ return !!getActive().areasEnabled; }
+// Junctions (Kreuzungen): small unnumbered nodes where corridors meet or bend.
+// Rooms are numbered without them.
+const JUNCTION_R = 8;
+function isJunction(n){ return !!n && n.kind==='junction'; }
+function nextRoomNum(cur, exceptId){
+  // One above the highest room number, so no number is given twice.
+  const nums = cur.nodes.filter(n=>!isJunction(n) && n.id!==exceptId).map(n=>parseInt(n.num,10)).filter(x=>!isNaN(x));
+  return String((nums.length ? Math.max(...nums) : 0) + 1);
+}
+function mapNodeLabel(n){ return isJunction(n) ? (n.name && n.name!=='Kreuzung' ? 'Kreuzung · '+n.name : 'Kreuzung') : n.num+' · '+n.name; }
 function addMapNodeAt(x, y, brush, extra){
   const cur = getCurrentMap();
   if(!cur) return;
-  const idx = cur.nodes.length;
   const snapped = snapToMapGrid(cur, x, y);
   // Terrain/settlement tiles exist on hex maps only.
   const hex = cur.grid==='hex';
@@ -59,8 +68,12 @@ function addMapNodeAt(x, y, brush, extra){
   const s = hex && brush && brush.startsWith('set:') && SETTLEMENT_BY_ID[brush.slice(4)];
   const def = t || s;
   const area = areasOn() ? (ui.mapAreaBrush||'').trim() : '';
-  const node = {id:uid(), name: def ? def.label : (area || (cur && cur.grid==='hex' ? 'Hex ' : 'Raum ')+(idx+1)), num: String(idx+1), x:snapped.x, y:snapped.y, r:16, desc:'',
-    terrain: t ? brush : null, settlement: s ? s.id : null, area, ...(extra||{})};
+  const junction = !hex && extra && extra.kind==='junction';
+  const num = hex ? String(cur.nodes.length+1) : (junction ? '' : nextRoomNum(cur));
+  const node = junction
+    ? {id:uid(), kind:'junction', name:'Kreuzung', num:'', x:snapped.x, y:snapped.y, r:JUNCTION_R, desc:'', terrain:null, settlement:null, area, ...(extra||{})}
+    : {id:uid(), name: def ? def.label : (area || (hex ? 'Hex ' : 'Raum ')+num), num, x:snapped.x, y:snapped.y, r:16, desc:'',
+      terrain: t ? brush : null, settlement: s ? s.id : null, area, ...(extra||{})};
   updateCurrentMap(m=>({...m, nodes:[...m.nodes, node]}));
   saveState(); render();
   return node.id;
@@ -73,11 +86,13 @@ function addMapEdgeDirect(fromId, toId){
 }
 // New room at (x,y), connected to `fromId`. It takes over the area of the
 // room it's reached from; the 📍 marker follows if the party stood there.
-function addConnectedRoomAt(fromId, x, y){
+function addConnectedRoomAt(fromId, x, y, kind){
   const cur = getCurrentMap();
   const from = cur.nodes.find(n=>n.id===fromId);
   if(!from) return;
-  const id = addMapNodeAt(x, y, null, areasOn() && from.area ? {area:from.area, name: from.area} : null);
+  const extra = kind==='junction' ? {kind:'junction', ...(areasOn() && from.area ? {area:from.area} : {})}
+    : (areasOn() && from.area ? {area:from.area, name: from.area} : null);
+  const id = addMapNodeAt(x, y, null, extra);
   // Hex maps have no connections — neighbouring hexes are simply adjacent.
   if(cur.grid!=='hex') addMapEdgeDirect(fromId, id);
   if(cur.markerNodeId===fromId) updateCurrentMap(m=>({...m, markerNodeId:id}));
@@ -99,13 +114,13 @@ function freeNeighbourSpot(cur, n){
   const minDist = cur.grid==='none' ? 40 : s*0.8;
   return cands.find(p=>p.x>0 && p.y>0 && !cur.nodes.some(o=>Math.hypot(o.x-p.x, o.y-p.y)<minDist)) || null;
 }
-function addConnectedRoomAuto(fromId){
+function addConnectedRoomAuto(fromId, kind){
   const cur = getCurrentMap();
   const from = cur && cur.nodes.find(n=>n.id===fromId);
   if(!from) return;
   const spot = freeNeighbourSpot(cur, from);
   if(!spot){ alert('Kein freier Platz direkt daneben — tippe auf eine leere Stelle in der Karte.'); return; }
-  addConnectedRoomAt(fromId, spot.x, spot.y);
+  addConnectedRoomAt(fromId, spot.x, spot.y, kind);
 }
 function togglePlayConnect(){ ui.mapPlayConnect = !ui.mapPlayConnect; render(); }
 function setMapGridType(type){
@@ -274,8 +289,9 @@ function onMapCanvasClick(evt){
     return;
   }
   if(ui.mapBrush==='__delete' || ui.mapBrush==='river' || ui.mapBrush==='road') return; // these brushes only act on fields
-  addMapNodeAt(x, y, ui.mapBrush && ui.mapBrush!=='__clear' ? ui.mapBrush : null);
+  addMapNodeAt(x, y, ui.mapBrush && ui.mapBrush!=='__clear' ? ui.mapBrush : null, ui.mapNewKind==='junction' ? {kind:'junction'} : null);
 }
+function setMapNewKind(kind){ ui.mapNewKind = kind; render(); }
 function setMarkerHere(nodeId){
   updateCurrentMap(m=>({...m, markerNodeId:nodeId}));
   saveState(); render();
@@ -285,27 +301,43 @@ function startEditMapNode(id){
   const n = cur && cur.nodes.find(x=>x.id===id);
   if(!n) return;
   ui.editingMapNodeId = id;
-  ui.mapNodeDraft = {name:n.name, num:n.num, desc:n.desc, r:n.r, terrain:n.terrain||null, settlement:n.settlement||null, area:n.area||'', lake:!!n.lake};
+  ui.mapNodeDraft = {name:n.name, num:n.num, desc:n.desc, r:n.r, terrain:n.terrain||null, settlement:n.settlement||null, area:n.area||'', lake:!!n.lake, kind: isJunction(n) ? 'junction' : 'room'};
   render();
 }
 function cancelMapNodeModal(){ ui.editingMapNodeId=null; ui.mapNodeDraft=null; render(); }
 function saveMapNode(){
   const id = ui.editingMapNodeId, d = ui.mapNodeDraft;
-  updateCurrentMap(m=>({...m, nodes: m.nodes.map(n=>n.id===id?{
+  const cur = getCurrentMap(), old = cur.nodes.find(n=>n.id===id);
+  const toJ = d.kind==='junction' && cur.grid!=='hex', wasJ = isJunction(old);
+  updateCurrentMap(m=>({...m, nodes: m.nodes.map(n=>{
+    if(n.id!==id) return n;
+    const out = {
     ...n,
-    name: d.name.trim() || n.name,
-    num: (d.num!=null && String(d.num).trim()!=='') ? String(d.num).trim() : n.num,
+    // A room's default name ("Raum 3") doesn't carry over to a junction.
+    name: (toJ && !wasJ && /^Raum \d+$/.test(d.name.trim())) ? 'Kreuzung' : (d.name.trim() || (toJ ? 'Kreuzung' : n.name)),
+    num: toJ ? '' : (!wasJ && d.num!=null && String(d.num).trim()!=='') ? String(d.num).trim() : (wasJ ? nextRoomNum(cur, id) : n.num),
     desc: d.desc,
-    r: Math.max(10, Math.min(40, parseInt(d.r,10)||n.r)),
+    r: toJ ? JUNCTION_R : (wasJ ? 16 : Math.max(10, Math.min(40, parseInt(d.r,10)||n.r))),
     terrain: d.terrain || null,
     settlement: d.settlement || null,
     area: (d.area||'').trim(),
     lake: !!d.lake,
-  }:n)}));
+    };
+    if(toJ) out.kind = 'junction'; else delete out.kind;
+    // A former junction becomes "Raum n" unless it was given a name.
+    if(wasJ && !toJ && out.name==='Kreuzung') out.name = 'Raum '+out.num;
+    return out;
+  })}));
   ui.editingMapNodeId=null; ui.mapNodeDraft=null;
   saveState(); render();
 }
 function deleteMapNode(id){
+  const cur0 = getCurrentMap(), n0 = cur0 && cur0.nodes.find(n=>n.id===id);
+  const links = n0 && isJunction(n0) ? cur0.edges.filter(e=>e.from===id || e.to===id) : [];
+  if(links.length===2){
+    const [a, b] = links.map(e=>e.from===id ? e.to : e.from);
+    if(a!==b && confirm('Die beiden Gänge dieser Kreuzung durchverbinden?')) addMapEdgeDirect(a, b);
+  }
   updateCurrentMap(m=>({...m,
     nodes: m.nodes.filter(n=>n.id!==id),
     edges: m.edges.filter(e=>e.from!==id && e.to!==id),
@@ -371,6 +403,14 @@ function mapNodeMarkup(cur, n){
   const tileFill = terrainFill(n.terrain) || terrainFill(n.settlement);
   // Tiles only on hex maps; elsewhere terrain data is kept but not shown.
   const tile = hexMode ? hexTileUseSvg(n.terrain, n.settlement, n.x, n.y, r, TERRAIN_INK, 1) : '';
+  if(!hexMode && isJunction(n)){
+    // X in a small circle; a larger invisible circle makes it easy to tap.
+    const k = 3.6;
+    return `<g onclick="event.stopPropagation(); selectMapNode('${n.id}')" style="cursor:pointer;">
+      <circle cx="${n.x}" cy="${n.y}" r="14" fill="transparent"></circle>
+      <circle cx="${n.x}" cy="${n.y}" r="${JUNCTION_R}" fill="var(--bg)" stroke="var(--gold-dim)" stroke-width="1.5"></circle>
+      <path d="M${n.x-k},${n.y-k} L${n.x+k},${n.y+k} M${n.x+k},${n.y-k} L${n.x-k},${n.y+k}" stroke="var(--gold)" stroke-width="2.2" stroke-linecap="round" style="pointer-events:none;"></path></g>`;
+  }
   const shape = tile || (hexMode
     ? `<polygon points="${hexCornersPoints(n.x,n.y,r)}" fill="var(--panel-raised)" stroke="var(--border)" stroke-width="2"></polygon>`
     : `<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="var(--panel-raised)" stroke="var(--border)" stroke-width="2"></circle>`);
@@ -492,7 +532,7 @@ const MAP_MARKER_RED = '#d8322a';
 function mapOverlayMarkup(cur){
   const hexMode = cur.grid==='hex';
   const outline = (n, color) => {
-    const r = mapNodeRadius(cur, n);
+    const r = mapNodeRadius(cur, n) + (isJunction(n) && !hexMode ? 3 : 0);
     return hexMode
       ? `<polygon points="${hexCornersPoints(n.x,n.y,r)}" fill="none" stroke="${color}" stroke-width="4"></polygon>`
       : `<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="none" stroke="${color}" stroke-width="4"></circle>`;
@@ -814,13 +854,14 @@ function renderMapSide(cur, state){
   if(state==='node'){
     const n = cur.nodes.find(x=>x.id===ui.selectedMapNodeId);
     if(!n){ ui.selectedMapNodeId = null; return renderMapSide(cur, mapSideState()); }
-    const meta = [`${hexMode ? 'Hex' : 'Raum'} ${n.num}`,
+    const junc = isJunction(n);
+    const meta = [junc ? 'Kreuzung' : `${hexMode ? 'Hex' : 'Raum'} ${n.num}`,
       hexMode ? terrainContextLabel({terrain:n.terrain, settlement:n.settlement}) : '',
       hexMode && mapNodeOnLine(cur, 'river', n.id) ? 'River' : '',
       hexMode && mapNodeOnLine(cur, 'road', n.id) ? 'Road' : '',
       areasOn() && n.area ? 'Gebiet: '+n.area : ''].filter(Boolean).join(' · ');
     let body = `<div class="map-side-meta">${escapeHtml(meta)}</div>
-      ${(n.desc||'').trim() ? `<div class="map-side-text">${escapeHtml(n.desc)}</div>` : `<p class="small-muted" style="margin:0;">Noch keine Beschreibung.</p>`}`;
+      ${(n.desc||'').trim() ? `<div class="map-side-text">${escapeHtml(n.desc)}</div>` : `<p class="small-muted" style="margin:0;">${junc ? 'Keine Notiz.' : 'Noch keine Beschreibung.'}</p>`}`;
     if(!hexMode){
       const edges = cur.edges.filter(e=>e.from===n.id || e.to===n.id).map(e=>{
         const otherId = e.from===n.id ? e.to : e.from;
@@ -828,7 +869,7 @@ function renderMapSide(cur, state){
         const dir = e.oneway ? (e.from===n.id ? '→' : '←') : '↔';
         const note = e.label ? ` — ${escapeHtml(e.label)}` : '';
         return `<div class="row between map-edge-row">
-          <button class="link-chip" style="flex:1;text-align:left;color:var(--text);text-decoration:none;" onclick="startEditMapEdge('${e.id}')">${e.type==='secret' ? 'geheim ' : ''}${dir} ${escapeHtml(other ? other.num+' · '+other.name : '?')}<span class="small-muted">${note}</span></button>
+          <button class="link-chip" style="flex:1;text-align:left;color:var(--text);text-decoration:none;" onclick="startEditMapEdge('${e.id}')">${e.type==='secret' ? 'geheim ' : ''}${dir} ${escapeHtml(other ? mapNodeLabel(other) : '?')}<span class="small-muted">${note}</span></button>
           <button class="x-btn" onclick="deleteMapEdge('${e.id}')" title="Verbindung löschen">✕</button>
         </div>`;
       }).join('');
@@ -840,8 +881,9 @@ function renderMapSide(cur, state){
       ${hexMode
         ? `<button class="btn btn-raised" onclick="addConnectedRoomAuto('${n.id}')">+ Nachbarfeld</button>`
         : `<button class="btn btn-raised" onclick="armMoveMapNode('${n.id}')">Verschieben</button>
-           <button class="btn ${ui.mapPlayConnect?'btn-gold':'btn-raised'}" onclick="togglePlayConnect()">Verbinden</button>`}`;
-    return head(escapeHtml(n.name || (hexMode ? 'Hex '+n.num : 'Raum '+n.num)), 'closeMapSide()')
+           <button class="btn ${ui.mapPlayConnect?'btn-gold':'btn-raised'}" onclick="togglePlayConnect()">Verbinden</button>
+           <button class="btn btn-raised" onclick="addConnectedRoomAuto('${n.id}','junction')">+ Kreuzung</button>`}`;
+    return head(escapeHtml(n.name || (hexMode ? 'Hex '+n.num : junc ? 'Kreuzung' : 'Raum '+n.num)), 'closeMapSide()')
       + `<div class="map-side-body">${body}</div><div class="map-side-acts">${acts}</div>`;
   }
 
@@ -870,14 +912,22 @@ function renderMapTools(cur, head){
     ? (ui.mapBrush==='__delete' ? 'Hex antippen = löschen'
       : (ui.mapBrush==='river' || ui.mapBrush==='road') ? (ui.mapLineId ? 'nächstes Hex = verlängern, letztes nochmal = fertig' : 'erstes Hex antippen')
       : 'leere Stelle = neues Hex, Hex = anwenden'+(ui.mapBrush.startsWith('set:') || ui.mapBrush==='ov:lake' ? ' (nochmal = entfernen)' : ''))
-    : (hexMode ? 'Kein Pinsel: Hex antippen = bearbeiten, leere Stelle = neues Hex' : 'Raum antippen = bearbeiten, leere Stelle = neuer Raum');
+    : (hexMode ? 'Kein Pinsel: Hex antippen = bearbeiten, leere Stelle = neues Hex' : `Raum antippen = bearbeiten, leere Stelle = ${ui.mapNewKind==='junction' ? 'neue Kreuzung' : 'neuer Raum'}`);
   const title = ui.mapBrush ? `Pinsel: <b style="color:var(--gold);font-weight:normal;">${escapeHtml(brushLabel(ui.mapBrush))}</b>` : (hexMode ? 'Pinsel' : 'Werkzeuge');
   let body = `<p class="small-muted" style="margin:0;">${brushHint}${ui.mapBrush ? ` · <button class="link-chip" onclick="setMapBrush('${ui.mapBrush}')">Pinsel aus</button>` : ''}</p>`;
   if(ui.mapMoveArmedId) body += `<p class="small-muted" style="margin:0;color:var(--gold);">Tippe auf die Karte, um ${hexMode ? 'das Hex' : 'den Raum'} dorthin zu verschieben. <button class="link-chip" onclick="cancelMoveMapNode()">Abbrechen</button></p>`;
   if(hexMode) body += renderTerrainPalette(ui.mapBrush, 'setMapBrush', true);
   else {
     const connectLabel = ui.mapConnectFrom==='PENDING' ? 'Ersten Raum tippen…' : (ui.mapConnectFrom ? 'Zweiten Raum tippen…' : 'Verbinden');
-    body += `<div class="row wrap" style="gap:6px;">
+    const jn = ui.mapNewKind==='junction';
+    body += `<div class="row wrap" style="gap:6px;align-items:center;">
+      <span class="small-muted">Neu:</span>
+      <div class="mode-toggle" style="width:auto;">
+        <button style="padding:6px 10px;font-size:12px;${!jn?'background:var(--gold);color:var(--bg);':''}" onclick="setMapNewKind('room')">Raum</button>
+        <button style="padding:6px 10px;font-size:12px;${jn?'background:var(--gold);color:var(--bg);':''}" onclick="setMapNewKind('junction')">Kreuzung</button>
+      </div>
+    </div>
+    <div class="row wrap" style="gap:6px;">
       <button class="btn btn-raised" style="padding:6px 10px;font-size:12px;" onclick="addMapNode()">+ Raum</button>
       <button class="btn ${ui.mapConnectFrom?'btn-gold':'btn-raised'}" style="padding:6px 10px;font-size:12px;" onclick="toggleMapConnectMode()">${connectLabel}</button>
     </div>`;
@@ -919,11 +969,16 @@ function renderMapTools(cur, head){
 function renderMapNodeForm(cur, head){
   const d = ui.mapNodeDraft, id = ui.editingMapNodeId;
   const hexMode = cur.grid==='hex';
-  const body = `<div class="row" style="gap:8px;">
-      <input type="text" inputmode="numeric" pattern="[0-9]*" value="${escapeHtml(d.num)}" oninput="ui.mapNodeDraft.num=this.value;" style="width:64px;" placeholder="Nr.">
-      <input type="text" value="${escapeHtml(d.name)}" oninput="ui.mapNodeDraft.name=this.value;" placeholder="${hexMode ? 'Name des Hex' : 'Name des Raums'}" style="flex:1;min-width:0;">
+  const junc = !hexMode && d.kind==='junction';
+  const kindToggle = hexMode ? '' : `<div class="mode-toggle" style="width:auto;align-self:flex-start;">
+      <button style="padding:6px 12px;font-size:12px;${!junc?'background:var(--gold);color:var(--bg);':''}" onclick="ui.mapNodeDraft.kind='room'; render();">Raum</button>
+      <button style="padding:6px 12px;font-size:12px;${junc?'background:var(--gold);color:var(--bg);':''}" onclick="ui.mapNodeDraft.kind='junction'; render();">Kreuzung</button>
+    </div>`;
+  const body = `${kindToggle}<div class="row" style="gap:8px;">
+      ${junc ? '' : `<input type="text" inputmode="numeric" pattern="[0-9]*" value="${escapeHtml(d.num)}" oninput="ui.mapNodeDraft.num=this.value;" style="width:64px;" placeholder="Nr.">`}
+      <input type="text" value="${escapeHtml(d.name)}" oninput="ui.mapNodeDraft.name=this.value;" placeholder="${hexMode ? 'Name des Hex' : junc ? 'Name (optional)' : 'Name des Raums'}" style="flex:1;min-width:0;">
     </div>
-    <textarea class="grow-text" rows="5" placeholder="Beschreibung, Fallen, Inhalt…" oninput="ui.mapNodeDraft.desc=this.value;">${escapeHtml(d.desc)}</textarea>
+    <textarea class="grow-text" rows="${junc ? 2 : 5}" placeholder="${junc ? 'Notiz (optional)' : 'Beschreibung, Fallen, Inhalt…'}" oninput="ui.mapNodeDraft.desc=this.value;">${escapeHtml(d.desc)}</textarea>
     ${hexMode ? `<span class="label">Gelände · ${escapeHtml(d.terrain && TERRAIN_BY_ID[d.terrain] ? TERRAIN_BY_ID[d.terrain].label : 'keins')}</span>
     ${renderTerrainPalette(d.terrain, 'setMapNodeDraftTerrain')}
     <span class="label">Auf dem Hex</span>
@@ -932,7 +987,7 @@ function renderMapNodeForm(cur, head){
       <button class="btn ${d.lake?'btn-gold':'btn-raised'}" style="padding:6px 10px;font-size:12px;" onclick="ui.mapNodeDraft.lake=!ui.mapNodeDraft.lake; render();">${checkBox(d.lake)} Lake</button>
       ${mapNodeOnLine(cur, 'river', id) ? `<button class="btn btn-outline-wax" style="padding:6px 10px;font-size:12px;" onclick="removeLinesAtNode('river','${id}')">River hier entfernen</button>` : ''}
       ${mapNodeOnLine(cur, 'road', id) ? `<button class="btn btn-outline-wax" style="padding:6px 10px;font-size:12px;" onclick="removeLinesAtNode('road','${id}')">Road hier entfernen</button>` : ''}
-    </div>` : `
+    </div>` : junc ? '' : `
     <div class="row between"><span class="small-muted">Größe</span><span class="small-muted" id="mapNodeRVal">${d.r}</span></div>
     <input type="range" min="10" max="40" value="${d.r}" oninput="ui.mapNodeDraft.r=this.value; document.getElementById('mapNodeRVal').textContent=this.value;">`}
     ${areasOn() ? `<span class="label">Gebiet</span>
@@ -941,7 +996,7 @@ function renderMapNodeForm(cur, head){
   const acts = `<button class="btn btn-outline-wax" onclick="deleteMapNode('${id}')" title="${hexMode ? 'Hex' : 'Raum'} löschen">Löschen</button>
     <button class="btn btn-raised" onclick="cancelMapNodeModal(); armMoveMapNode('${id}')">Verschieben</button>
     <button class="btn btn-gold" style="margin-left:auto;" onclick="saveMapNode()">Speichern</button>`;
-  return head(`${hexMode ? 'Hex' : 'Raum'} bearbeiten`, 'cancelMapNodeModal()', 'plain')
+  return head(`${hexMode ? 'Hex' : junc ? 'Kreuzung' : 'Raum'} bearbeiten`, 'cancelMapNodeModal()', 'plain')
     + `<div class="map-side-body">${body}</div><div class="map-side-acts">${acts}</div>`;
 }
 

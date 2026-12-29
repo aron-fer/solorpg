@@ -692,7 +692,7 @@ function renderPositionPanel(foldKey){
     + `<optgroup label="Gelände">${TERRAINS.map(t=>opt(t.id, t.label)).join('')}</optgroup>`
     + `<optgroup label="Siedlung">${SETTLEMENTS.map(s=>opt(s.id, s.label)+opt(s.id+':coastal', s.label+' (Coastal)')+opt(s.id+':desert', s.label+' (Desert)')).join('')}</optgroup>`;
   const areaTable = findAreaTable(mapCtx && mapCtx.node);
-  const summary = ov==='__fixed' ? 'aus' : ov ? (parseTerrainOverride(ov) ? terrainContextLabel(parseTerrainOverride(ov)) : '') : (mapCtx && mapCtx.node ? `Marker ${mapCtx.node.num}${terrainContextLabel(mapCtx) ? ' · '+terrainContextLabel(mapCtx) : ''}` : 'kein Marker');
+  const summary = ov==='__fixed' ? 'aus' : ov ? (parseTerrainOverride(ov) ? terrainContextLabel(parseTerrainOverride(ov)) : '') : (mapCtx && mapCtx.node ? `Marker ${mapCtx.node.num || mapCtx.node.name}${terrainContextLabel(mapCtx) ? ' · '+terrainContextLabel(mapCtx) : ''}` : 'kein Marker');
   if(foldKey && isFolded(foldKey, true)) return `<div class="panel">${foldHeader(foldKey, true, 'Position', summary)}</div>`;
   return `<div class="panel">
     ${foldKey ? foldHeader(foldKey, true, 'Position', summary) : '<span class="label">Position</span>'}

@@ -114,6 +114,7 @@ function ensureCampaign(data){
       x: n.x!=null?n.x:(60+(idx%4)*80), y: n.y!=null?n.y:(50+Math.floor(idx/4)*80),
       r: n.r!=null?n.r:16, desc: n.desc||'', terrain: n.terrain||null, settlement: n.settlement||null, area: n.area||'',
       lake: !!n.lake,   // lake overlay on top of the terrain (hex maps)
+      ...(n.kind==='junction' ? {kind:'junction'} : {}),   // unnumbered corridor junction / bend
     })),
     edges: (m.edges||[]).map(e=>({
       id: e.id||uid(), from:e.from, to:e.to,
@@ -223,7 +224,7 @@ let ui = {
   tableChip:(()=>{ try{ return localStorage.getItem('solorpg-table-chip')||null; }catch(e){ return null; } })(), rollPopup:null, lastDice:{},
   folds:(()=>{ try{ return JSON.parse(localStorage.getItem('solorpg-folds')||'{}')||{}; }catch(e){ return {}; } })(),
   characterViewMode:(()=>{ try{ const v = localStorage.getItem('solorpg-character-view'); return ['full','statblock','quick'].includes(v) ? v : 'full'; }catch(e){ return 'full'; } })(),
-  selectedMapNodeId:null, mapMoveArmedId:null, mapConnectFrom:null, mapPlayConnect:false, mapBrush:null, mapLineId:null, mapAreaBrush:'', mapSheet:null, mapSheetFull:false, mapSettingsOpen:false, timePop:null, timeSettingsOpen:false, mapPickerOpen:false, mapPickerGroups:[],
+  selectedMapNodeId:null, mapMoveArmedId:null, mapNewKind:'room', mapConnectFrom:null, mapPlayConnect:false, mapBrush:null, mapLineId:null, mapAreaBrush:'', mapSheet:null, mapSheetFull:false, mapSettingsOpen:false, timePop:null, timeSettingsOpen:false, mapPickerOpen:false, mapPickerGroups:[],
   editingMapId:null, mapNameDraft:'',
   editingMapNodeId:null, mapNodeDraft:null,
   editingMapEdgeId:null, mapEdgeDraft:null,
